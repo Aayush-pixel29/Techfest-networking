@@ -478,11 +478,11 @@ async function drawBackTexture(
   ctx.textAlign = 'center';
   ctx.fillStyle = '#111827';
   ctx.font = '600 34px "JetBrains Mono", monospace';
-  ctx.fillText(socialText || `PASS #${profile.pass_serial}`, W / 2, H - 125);
+  ctx.fillText(socialText || `LOOKING FOR: ${profile.looking_for.toUpperCase()}`, W / 2, H - 125);
 
   ctx.fillStyle = '#6B7280';
   ctx.font = '500 24px "JetBrains Mono", monospace';
-  ctx.fillText(`IIT BOMBAY TECHFEST · #${profile.pass_serial}`, W / 2, H - 72);
+  ctx.fillText(`LOOKING FOR: ${profile.looking_for.toUpperCase()} · #${profile.pass_serial}`, W / 2, H - 72);
 
   return canvas;
 }

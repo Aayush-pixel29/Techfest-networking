@@ -14,6 +14,7 @@ interface UserRow {
   designation: string;
   college: string;
   workshop: string;
+  looking_for: string;
   why_here: string;
   photo_data: string;
   social_url: string;
@@ -21,14 +22,15 @@ interface UserRow {
   lat: number;
   lng: number;
   share_location: number;
+  discoverable: number;
   last_seen: number;
   created_at: number;
   connection_count?: number;
   met_zone_id?: string;
   met_at?: number;
+  my_note?: string;
 }
 
-// Security headers applied to every API & HTML response
 const SECURITY_HEADERS: Record<string, string> = {
   'content-security-policy':
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.basemaps.cartocdn.com; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
@@ -56,7 +58,6 @@ const ALLOWED_SOCIAL_HOSTS = new Set([
   'www.youtube.com',
 ]);
 
-// Lightweight per-isolate sliding-window rate limiter (free-tier compatible)
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
 function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
@@ -96,7 +97,7 @@ function randomHex(bytesLen: number): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function generatePassSerial(): string {
+function generateCardSerial(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = new Uint8Array(4);
   crypto.getRandomValues(bytes);
@@ -143,7 +144,6 @@ function validateSocialUrl(raw: string): { ok: boolean; value: string } {
     /^[a-zA-Z0-9._]{2,30}$/.test(candidate) &&
     !/\.(com|in|io|me|org|net|co|dev|app|ai)$/i.test(candidate)
   ) {
-    // Plain Instagram handle typed without '@' (e.g., aayushhh29_)
     candidate = `https://instagram.com/${candidate}`;
   } else if (!candidate.startsWith('https://')) {
     if (candidate.startsWith('http://')) {
@@ -176,7 +176,6 @@ function validatePhotoData(raw: unknown): { ok: boolean; value: string } {
 
   const mime = match[1];
   const b64 = match[2];
-  // Max ~150KB decoded (~205KB base64)
   if (b64.length > 210_000) return { ok: false, value: '' };
 
   try {
@@ -204,7 +203,6 @@ function resolveCoords(zoneId: string, lat?: unknown, lng?: unknown) {
   const parsedLat = typeof lat === 'number' && Number.isFinite(lat) ? lat : null;
   const parsedLng = typeof lng === 'number' && Number.isFinite(lng) ? lng : null;
 
-  // Accept exact GPS only within IIT Bombay / Powai campus bounds
   if (
     parsedLat !== null &&
     parsedLng !== null &&
@@ -234,6 +232,7 @@ function serializeSelf(row: UserRow) {
     designation: row.designation,
     college: row.college,
     workshop: row.workshop,
+    looking_for: row.looking_for || 'Networking',
     why_here: row.why_here,
     photo_data: row.photo_data,
     social_url: row.social_url,
@@ -241,6 +240,7 @@ function serializeSelf(row: UserRow) {
     lat: row.lat,
     lng: row.lng,
     share_location: Boolean(row.share_location),
+    discoverable: Boolean(row.discoverable),
     last_seen: row.last_seen,
     created_at: row.created_at,
     connection_count: Number(row.connection_count ?? 0),
@@ -256,6 +256,7 @@ function serializeConnection(row: UserRow) {
     designation: row.designation,
     college: row.college,
     workshop: row.workshop,
+    looking_for: row.looking_for || 'Networking',
     why_here: row.why_here,
     photo_data: row.photo_data,
     social_url: row.social_url,
@@ -263,11 +264,13 @@ function serializeConnection(row: UserRow) {
     lat: shareLoc ? row.lat : null,
     lng: shareLoc ? row.lng : null,
     share_location: shareLoc,
+    discoverable: Boolean(row.discoverable),
     last_seen: row.last_seen,
     created_at: row.created_at,
     connection_count: Number(row.connection_count ?? 0),
     met_zone_id: row.met_zone_id,
     met_at: row.met_at,
+    my_note: row.my_note ?? '',
   };
 }
 
@@ -317,12 +320,21 @@ export default {
     const clientIp = request.headers.get('cf-connecting-ip') ?? 'local';
 
     try {
-      // GET /api/health
       if (pathname === '/api/health' && request.method === 'GET') {
         return json({ ok: true, now: Date.now() });
       }
 
-      // GET /api/connect-preview/:code — ONLY accessible with an unguessable 128-bit QR code
+      // GET /api/stats — Anonymous live Techfest counter (zero PII)
+      if (pathname === '/api/stats' && request.method === 'GET') {
+        const uCount = await env.DB.prepare('SELECT COUNT(*) AS c FROM users').first<{ c: number }>();
+        const cCount = await env.DB.prepare('SELECT COUNT(*) AS c FROM connections').first<{ c: number }>();
+        return json({
+          total_cards: Number(uCount?.c ?? 0),
+          total_connections: Number(cCount?.c ?? 0),
+        });
+      }
+
+      // GET /api/connect-preview/:code — Unguessable 128-bit QR preview
       const previewMatch = pathname.match(/^\/api\/connect-preview\/([a-f0-9]{32})$/);
       if (previewMatch && request.method === 'GET') {
         if (!checkRateLimit(`preview:${clientIp}`, 40, 60_000)) {
@@ -330,12 +342,12 @@ export default {
         }
         const code = previewMatch[1];
         const row = await env.DB.prepare(
-          'SELECT pass_serial, name, designation, college, workshop, why_here, photo_data, zone_id, share_location FROM users WHERE connect_code = ?'
+          'SELECT pass_serial, name, designation, college, workshop, looking_for, why_here, photo_data, zone_id, share_location FROM users WHERE connect_code = ?'
         )
           .bind(code)
           .first<UserRow>();
 
-        if (!row) return json({ error: 'QR pass expired or rotated' }, 404);
+        if (!row) return json({ error: 'QR card expired or rotated' }, 404);
         return json({
           preview: {
             pass_serial: row.pass_serial,
@@ -343,6 +355,7 @@ export default {
             designation: row.designation,
             college: row.college,
             workshop: row.workshop,
+            looking_for: row.looking_for || 'Networking',
             why_here: row.why_here,
             photo_data: row.photo_data,
             zone_id: row.share_location ? row.zone_id : 'lhc',
@@ -350,7 +363,7 @@ export default {
         });
       }
 
-      // POST /api/users — Create your private pass (optionally auto-connecting ONLY via valid 128-bit QR connect_code)
+      // POST /api/users — Create your 3D Techfest Card
       if (pathname === '/api/users' && request.method === 'POST') {
         if (!checkRateLimit(`signup:${clientIp}`, 120, 3600_000)) {
           return json({ error: 'Rate limit reached. Try again later.' }, 429);
@@ -362,13 +375,15 @@ export default {
         const designation = cleanText(body.designation, 50) || 'Student';
         const college = cleanText(body.college, 70);
         const workshop = cleanText(body.workshop, 50) || 'Full Stack Dev';
+        const looking_for = cleanText(body.looking_for, 40) || 'Networking';
         const why_here = cleanText(body.why_here, 140);
         const zone_id_raw = cleanText(body.zone_id, 30) || 'lhc';
         const share_location = body.share_location === false ? 0 : 1;
+        const discoverable = body.discoverable === true ? 1 : 0;
         const scanned_code = cleanText(body.connect_code, 64);
 
         if (!name || !why_here) {
-          return json({ error: 'Name and "Why I\'m here" are required.' }, 400);
+          return json({ error: 'Name and "About you" are required.' }, 400);
         }
 
         const socialCheck = validateSocialUrl(cleanText(body.social_url, 200));
@@ -376,7 +391,7 @@ export default {
           return json(
             {
               error:
-                'Social link must be a valid LinkedIn, GitHub, Instagram, X, Telegram, or WhatsApp link.',
+                'Social link must be an Instagram handle or valid LinkedIn, GitHub, X, Telegram, or WhatsApp link.',
             },
             400
           );
@@ -388,20 +403,20 @@ export default {
         }
 
         const now = Date.now();
-        const id = randomHex(12); // 96-bit opaque ID
-        const pass_serial = generatePassSerial();
-        const session_token = randomHex(32); // 256-bit bearer token
+        const id = randomHex(12);
+        const pass_serial = generateCardSerial();
+        const session_token = randomHex(32);
         const session_token_hash = await sha256Hex(session_token);
-        const connect_code = randomHex(16); // 128-bit QR code secret
+        const connect_code = randomHex(16);
         const coords = resolveCoords(zone_id_raw, body.lat, body.lng);
 
         await env.DB.prepare(`
           INSERT INTO users (
             id, pass_serial, session_token_hash, connect_code,
-            name, designation, college, workshop, why_here,
+            name, designation, college, workshop, looking_for, why_here,
             photo_data, social_url, zone_id, lat, lng,
-            share_location, last_seen, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            share_location, discoverable, last_seen, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
           .bind(
             id,
@@ -412,6 +427,7 @@ export default {
             designation,
             college,
             workshop,
+            looking_for,
             why_here,
             photoCheck.value,
             socialCheck.value,
@@ -419,17 +435,22 @@ export default {
             coords.lat,
             coords.lng,
             share_location,
+            discoverable,
             now,
             now
           )
           .run();
 
-        // If user signed up immediately after scanning someone's physical QR code
-        let connectedWith: string | null = null;
+        let connectedUser: ReturnType<typeof serializeConnection> | null = null;
         if (/^[a-f0-9]{32}$/.test(scanned_code)) {
-          const target = await env.DB.prepare('SELECT id, name, zone_id FROM users WHERE connect_code = ?')
+          const target = await env.DB.prepare(`
+            SELECT u.*,
+              (SELECT COUNT(*) FROM connections c WHERE c.user_a = u.id OR c.user_b = u.id) AS connection_count
+            FROM users u
+            WHERE u.connect_code = ?
+          `)
             .bind(scanned_code)
-            .first<{ id: string; name: string; zone_id: string }>();
+            .first<UserRow>();
           if (target && target.id !== id) {
             const [userA, userB] = id < target.id ? [id, target.id] : [target.id, id];
             const connUid = `cn_${randomHex(16)}`;
@@ -438,7 +459,7 @@ export default {
             )
               .bind(connUid, userA, userB, coords.zone_id, now)
               .run();
-            connectedWith = target.name;
+            connectedUser = serializeConnection(target);
           }
         }
 
@@ -455,36 +476,37 @@ export default {
           {
             user: created ? serializeSelf(created) : null,
             session_token,
-            connected_with: connectedWith,
+            connected_user: connectedUser,
           },
           201
         );
       }
 
-      // All remaining endpoints require Bearer authentication
+      // All remaining endpoints require Bearer auth
       const actor = await authenticate(request, env);
       if (!actor) return json({ error: 'Unauthorized' }, 401);
 
-      // GET /api/me — Returns ONLY your profile, your mutual in-person connections, and your pings
+      // GET /api/me — Own card, mutual connections (with private notes), graph edges, pings
       if (pathname === '/api/me' && request.method === 'GET') {
         const connectionsRes = await env.DB.prepare(`
           SELECT
             u.*,
             c.met_zone_id AS met_zone_id,
             c.created_at AS met_at,
+            COALESCE(n.note, '') AS my_note,
             (SELECT COUNT(*) FROM connections c2 WHERE c2.user_a = u.id OR c2.user_b = u.id) AS connection_count
           FROM connections c
           JOIN users u ON u.id = CASE WHEN c.user_a = ? THEN c.user_b ELSE c.user_a END
+          LEFT JOIN connection_notes n ON n.owner_user_id = ? AND n.target_user_id = u.id
           WHERE c.user_a = ? OR c.user_b = ?
           ORDER BY c.created_at DESC
           LIMIT 250
         `)
-          .bind(actor.id, actor.id, actor.id)
+          .bind(actor.id, actor.id, actor.id, actor.id)
           .all<UserRow>();
 
         const connections = (connectionsRes.results ?? []).map(serializeConnection);
-        // Fetch mutual edges strictly among your unlocked connections using a 4-param CTE
-        // (avoids Cloudflare D1's 100-bind-parameter limit when a user has 50+ connections!)
+
         const edgesRes = await env.DB.prepare(`
           WITH my_net AS (
             SELECT ? AS uid
@@ -502,7 +524,6 @@ export default {
         `)
           .bind(actor.id, actor.id, actor.id, actor.id)
           .all<{ user_a: string; user_b: string; met_zone_id: string; created_at: number }>();
-        const edges = edgesRes.results ?? [];
 
         const pingsRes = await env.DB.prepare(`
           SELECT p.*, fu.name AS from_name, tu.name AS to_name
@@ -519,12 +540,40 @@ export default {
         return json({
           me: serializeSelf(actor),
           connections,
-          edges,
+          edges: edgesRes.results ?? [],
           pings: pingsRes.results ?? [],
         });
       }
 
-      // PATCH /api/me — Update your own zone, GPS, photo, details, or location privacy toggle
+      // GET /api/discover — ONLY users who explicitly opted into discoverable = 1 (never leaks GPS or social URL)
+      if (pathname === '/api/discover' && request.method === 'GET') {
+        const res = await env.DB.prepare(`
+          SELECT id, pass_serial, name, designation, college, workshop, looking_for, why_here, photo_data, zone_id, share_location
+          FROM users
+          WHERE discoverable = 1 AND id != ?
+          ORDER BY last_seen DESC
+          LIMIT 60
+        `)
+          .bind(actor.id)
+          .all<UserRow>();
+
+        const cards = (res.results ?? []).map((r) => ({
+          id: r.id,
+          pass_serial: r.pass_serial,
+          name: r.name,
+          designation: r.designation,
+          college: r.college,
+          workshop: r.workshop,
+          looking_for: r.looking_for || 'Networking',
+          why_here: r.why_here,
+          photo_data: r.photo_data,
+          zone_id: r.share_location ? r.zone_id : 'hidden',
+        }));
+
+        return json({ cards });
+      }
+
+      // PATCH /api/me — Update card details, location, discoverability
       if (pathname === '/api/me' && request.method === 'PATCH') {
         if (!checkRateLimit(`patch:${actor.id}`, 30, 60_000)) {
           return json({ error: 'Too many updates' }, 429);
@@ -538,10 +587,14 @@ export default {
         const college = body.college !== undefined ? cleanText(body.college, 70) : actor.college;
         const workshop =
           body.workshop !== undefined ? cleanText(body.workshop, 50) || actor.workshop : actor.workshop;
+        const looking_for =
+          body.looking_for !== undefined ? cleanText(body.looking_for, 40) || actor.looking_for : actor.looking_for;
         const why_here =
           body.why_here !== undefined ? cleanText(body.why_here, 140) || actor.why_here : actor.why_here;
         const share_location =
           body.share_location !== undefined ? (body.share_location ? 1 : 0) : actor.share_location;
+        const discoverable =
+          body.discoverable !== undefined ? (body.discoverable ? 1 : 0) : actor.discoverable;
 
         let social_url = actor.social_url;
         if (body.social_url !== undefined) {
@@ -566,9 +619,9 @@ export default {
         const now = Date.now();
         await env.DB.prepare(`
           UPDATE users
-          SET name = ?, designation = ?, college = ?, workshop = ?, why_here = ?,
+          SET name = ?, designation = ?, college = ?, workshop = ?, looking_for = ?, why_here = ?,
               photo_data = ?, social_url = ?, zone_id = ?, lat = ?, lng = ?,
-              share_location = ?, last_seen = ?
+              share_location = ?, discoverable = ?, last_seen = ?
           WHERE id = ?
         `)
           .bind(
@@ -576,6 +629,7 @@ export default {
             designation,
             college,
             workshop,
+            looking_for,
             why_here,
             photo_data,
             social_url,
@@ -583,6 +637,7 @@ export default {
             coords.lat,
             coords.lng,
             share_location,
+            discoverable,
             now,
             actor.id
           )
@@ -600,7 +655,18 @@ export default {
         return json({ me: updated ? serializeSelf(updated) : null });
       }
 
-      // POST /api/me/rotate-code — Instantly invalidate leaked/old QR links
+      // DELETE /api/me — DPDP right to erase your card & connections completely
+      if (pathname === '/api/me' && request.method === 'DELETE') {
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM connection_notes WHERE owner_user_id = ? OR target_user_id = ?').bind(actor.id, actor.id),
+          env.DB.prepare('DELETE FROM pings WHERE from_user_id = ? OR to_user_id = ?').bind(actor.id, actor.id),
+          env.DB.prepare('DELETE FROM connections WHERE user_a = ? OR user_b = ?').bind(actor.id, actor.id),
+          env.DB.prepare('DELETE FROM users WHERE id = ?').bind(actor.id),
+        ]);
+        return json({ deleted: true });
+      }
+
+      // POST /api/me/rotate-code — Invalidate leaked QR links
       if (pathname === '/api/me/rotate-code' && request.method === 'POST') {
         if (!checkRateLimit(`rotate:${actor.id}`, 10, 60_000)) {
           return json({ error: 'Too many rotations' }, 429);
@@ -612,9 +678,9 @@ export default {
         return json({ connect_code: nextCode });
       }
 
-      // POST /api/connect — Connect ONLY using someone's secret 128-bit QR connect_code
+      // POST /api/connect — Mutual QR connection using secret 128-bit connect_code
       if (pathname === '/api/connect' && request.method === 'POST') {
-        if (!checkRateLimit(`connect:${actor.id}`, 20, 60_000)) {
+        if (!checkRateLimit(`connect:${actor.id}`, 25, 60_000)) {
           return json({ error: 'Too many scan connections' }, 429);
         }
         const body = await readJsonBody(request, 2048);
@@ -632,8 +698,8 @@ export default {
           .bind(code)
           .first<UserRow>();
 
-        if (!target) return json({ error: 'QR pass expired or rotated' }, 404);
-        if (target.id === actor.id) return json({ error: 'Cannot scan your own pass' }, 400);
+        if (!target) return json({ error: 'QR card expired or rotated' }, 404);
+        if (target.id === actor.id) return json({ error: 'You scanned your own card' }, 400);
 
         const now = Date.now();
         const [userA, userB] = actor.id < target.id ? [actor.id, target.id] : [target.id, actor.id];
@@ -652,7 +718,35 @@ export default {
         return json({ ok: true, connected_user: serializeConnection(target) }, 201);
       }
 
-      // POST /api/pings — Ping ONLY people you are already mutually connected with
+      // PATCH /api/connections/:targetId/note — Save your private 1-line meeting note
+      const noteMatch = pathname.match(/^\/api\/connections\/([a-f0-9]{24})\/note$/);
+      if (noteMatch && request.method === 'PATCH') {
+        const targetId = noteMatch[1];
+        const body = await readJsonBody(request, 2048);
+        if (!body) return json({ error: 'Invalid note payload' }, 400);
+        const note = cleanText(body.note, 180);
+
+        const [userA, userB] = actor.id < targetId ? [actor.id, targetId] : [targetId, actor.id];
+        const edge = await env.DB.prepare(
+          'SELECT connection_uid FROM connections WHERE user_a = ? AND user_b = ?'
+        )
+          .bind(userA, userB)
+          .first<{ connection_uid: string }>();
+        if (!edge) return json({ error: 'Not connected with this user' }, 403);
+
+        await env.DB.prepare(`
+          INSERT INTO connection_notes (owner_user_id, target_user_id, note, updated_at)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT(owner_user_id, target_user_id)
+          DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at
+        `)
+          .bind(actor.id, targetId, note, Date.now())
+          .run();
+
+        return json({ ok: true, note });
+      }
+
+      // POST /api/pings — Ping ONLY mutual connections
       if (pathname === '/api/pings' && request.method === 'POST') {
         if (!checkRateLimit(`ping:${actor.id}`, 10, 60_000)) {
           return json({ error: 'Slow down on pings' }, 429);
@@ -674,7 +768,7 @@ export default {
           .first<{ connection_uid: string }>();
 
         if (!edge) {
-          return json({ error: 'You can only ping people you have met & scanned in person.' }, 403);
+          return json({ error: 'You can only ping people you have scanned in person.' }, 403);
         }
 
         await env.DB.prepare(
