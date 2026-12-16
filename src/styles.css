@@ -1,0 +1,822 @@
+:root {
+  --bg-void: #090a0b;
+  --bg-plate: #111315;
+  --bg-elevated: #181b1f;
+  --border-hairline: #23272d;
+  --border-specular: rgba(255, 255, 255, 0.2);
+  --ink-primary: #f4f5f6;
+  --ink-secondary: #8e95a0;
+  --ink-engraved: #525964;
+  --signal-orange: #ff4d00;
+  --signal-emerald: #10b981;
+  --qr-plate: #f5f5f2;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background-color: var(--bg-void);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: var(--ink-primary);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  overscroll-behavior-y: none;
+}
+
+h1, h2, h3, .font-display {
+  font-family: 'Instrument Sans', 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+input, select, textarea {
+  font-family: inherit;
+  color: var(--ink-primary);
+}
+
+.app-shell {
+  max-width: 460px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 92px;
+  position: relative;
+}
+
+/* Header */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: rgba(9, 10, 11, 0.88);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-plate);
+  display: grid;
+  place-items: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--signal-orange);
+}
+
+.brand-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.brand-sub {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-engraved);
+}
+
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-plate);
+  display: grid;
+  place-items: center;
+  color: var(--ink-secondary);
+}
+
+.icon-btn:active {
+  transform: scale(0.95);
+}
+
+.main-content {
+  flex: 1;
+  padding: 16px 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* =========================================
+   3D 360-DEGREE ARCHITECTURAL PASS (ID-1)
+   ========================================= */
+.pass-stage {
+  perspective: 1200px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 0 4px;
+  touch-action: none;
+  user-select: none;
+}
+
+.pass-rig {
+  position: relative;
+  width: 100%;
+  max-width: 332px;
+  aspect-ratio: 54 / 84;
+  transform-style: preserve-3d;
+  will-change: transform;
+  cursor: grab;
+}
+
+.pass-rig:active {
+  cursor: grabbing;
+}
+
+.pass-rig.snapping {
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Machined 4-layer metallic thickness edges */
+.pass-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  border: 1px solid #2a2f36;
+  background: #14171a;
+  pointer-events: none;
+}
+
+.pass-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background:
+    linear-gradient(165deg, #171a1e 0%, #111315 52%, #0c0e10 100%);
+  border: 1px solid var(--border-specular);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 18px 16px;
+}
+
+.pass-face-back {
+  transform: rotateY(180deg) translateZ(5px);
+}
+
+.pass-face-front {
+  transform: translateZ(1px);
+}
+
+/* Dynamic metallic specular sheen */
+.pass-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  z-index: 3;
+}
+
+/* Subtle anodized brushed grain */
+.pass-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.5) 0px,
+    rgba(255, 255, 255, 0.5) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  z-index: 2;
+}
+
+/* Hardware Lanyard Slot */
+.lanyard-slot {
+  width: 44px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-void);
+  margin: 0 auto 14px;
+  box-shadow: inset 0 1px 2px #000, 0 1px 0 rgba(255, 255, 255, 0.14);
+  position: relative;
+  z-index: 4;
+}
+
+.pass-content {
+  position: relative;
+  z-index: 4;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.etched-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.etched-coords {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-engraved);
+  line-height: 1.35;
+}
+
+.workshop-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--signal-orange);
+  color: var(--ink-primary);
+  background: rgba(255, 77, 0, 0.1);
+  white-space: nowrap;
+}
+
+.pass-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.pass-photo-frame {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: var(--bg-elevated);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.pass-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pass-photo-edit-badge {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgba(9, 10, 11, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: grid;
+  place-items: center;
+  color: var(--ink-primary);
+}
+
+.pass-name {
+  font-family: 'Instrument Sans', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: var(--ink-primary);
+}
+
+.pass-role {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  margin-top: 4px;
+}
+
+.pass-college {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  color: var(--ink-engraved);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 4px;
+}
+
+.pass-divider {
+  height: 1px;
+  background: var(--border-hairline);
+  margin: 18px 0 14px;
+}
+
+.pass-why-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-engraved);
+  margin-bottom: 6px;
+}
+
+.pass-why-text {
+  font-size: 14px;
+  line-height: 1.48;
+  color: #e4e7ec;
+  font-weight: 400;
+}
+
+.pass-footer {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.zone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  color: var(--ink-primary);
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--signal-emerald);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+}
+
+.spin-hint {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--ink-engraved);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Back Face QR Bay */
+.qr-bay {
+  background: var(--qr-plate);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 4px auto 12px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.18);
+  transition: opacity 220ms ease, filter 220ms ease;
+}
+
+.qr-bay.rotating {
+  opacity: 0.25;
+  filter: blur(4px);
+}
+
+.qr-bay img {
+  width: 174px;
+  height: 174px;
+  display: block;
+}
+
+.telemetry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-secondary);
+  padding: 8px 2px;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  margin-bottom: 10px;
+}
+
+.pass-controls-bar {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 332px;
+  margin-top: 14px;
+}
+
+/* Hardware Toggle */
+.hw-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.hw-switch {
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: #272b33;
+  position: relative;
+  transition: background 180ms ease;
+}
+
+.hw-switch.on {
+  background: var(--signal-orange);
+}
+
+.hw-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #f4f5f6;
+  transition: transform 180ms ease;
+}
+
+.hw-switch.on .hw-switch-knob {
+  transform: translateX(16px);
+}
+
+/* Panels & Buttons */
+.panel {
+  background: var(--bg-plate);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.panel-title {
+  font-family: 'Instrument Sans', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: transform 120ms ease, background 150ms ease;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-signal {
+  background: var(--signal-orange);
+  color: #ffffff;
+}
+
+.btn-surface {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+}
+
+.btn-emerald {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: var(--signal-emerald);
+}
+
+.btn-full {
+  width: 100%;
+}
+
+/* Form Controls */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 13px;
+}
+
+.field label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-secondary);
+}
+
+.input {
+  width: 100%;
+  background: var(--bg-void);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 14px;
+  outline: none;
+}
+
+.input:focus {
+  border-color: var(--signal-orange);
+}
+
+.pill-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pill-btn {
+  padding: 7px 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+}
+
+.pill-btn.active {
+  background: rgba(255, 77, 0, 0.14);
+  border-color: var(--signal-orange);
+  color: var(--ink-primary);
+}
+
+/* Segmented Switch */
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg-plate);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  padding: 3px;
+}
+
+.seg-btn {
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.seg-btn.active {
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-hairline);
+}
+
+/* Connection Vault Row */
+.vault-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bg-plate);
+  border: 1px solid var(--border-hairline);
+  width: 100%;
+  text-align: left;
+}
+
+.vault-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-family: 'Instrument Sans', sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.vault-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Architectural IITB Map */
+.map-wrap {
+  height: 375px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border-hairline);
+  position: relative;
+  z-index: 1;
+}
+
+.leaflet-container {
+  background: #0d0f12 !important;
+  font-family: inherit !important;
+}
+
+.arch-pin {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid var(--ink-primary);
+  background: var(--bg-elevated);
+  display: grid;
+  place-items: center;
+  font-family: 'Instrument Sans', sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--ink-primary);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+}
+
+.arch-pin.me {
+  border-color: var(--signal-orange);
+}
+
+.arch-pin img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.zone-scroll {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.zone-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Floating Glass Bottom Dock (3 Tabs) */
+.bottom-dock {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 28px);
+  max-width: 432px;
+  height: 60px;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: rgba(17, 19, 21, 0.92);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  padding: 5px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+}
+
+.dock-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  border-radius: 11px;
+  position: relative;
+}
+
+.dock-item.active {
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+}
+
+.dock-pip {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--signal-orange);
+  position: absolute;
+  top: 5px;
+  right: 14px;
+}
+
+/* Modal Sheet */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(5, 6, 7, 0.84);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 14px;
+}
+
+.sheet-card {
+  width: 100%;
+  max-width: 432px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--bg-plate);
+  border: 1px solid var(--border-hairline);
+  border-radius: 20px;
+  padding: 18px;
+}
+
+.toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  background: var(--bg-elevated);
+  border: 1px solid var(--signal-emerald);
+  color: var(--ink-primary);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  padding: 9px 15px;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+  max-width: 92vw;
+  text-align: center;
+}
+
+.security-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: var(--signal-emerald);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+}
