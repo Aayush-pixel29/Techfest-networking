@@ -17,12 +17,35 @@ export interface CardTheme {
   bgTop: string;
   bgBottom: string;
   accent: string;
+  accent2?: string;
   topoStroke: string;
   inkBack: string;
   backBg: string;
 }
 
 export const CARD_THEMES: CardTheme[] = [
+  {
+    id: 'insta-chroma',
+    label: 'Insta Chromatic',
+    bgTop: '#120E14',
+    bgBottom: '#050507',
+    accent: '#F58529',
+    accent2: '#DD2A7B',
+    topoStroke: 'rgba(221, 42, 123, 0.16)',
+    inkBack: '#120E14',
+    backBg: '#FAF8F5',
+  },
+  {
+    id: 'neo-acid',
+    label: 'Neo-Brutal Acid',
+    bgTop: '#11120E',
+    bgBottom: '#060705',
+    accent: '#D9F99D',
+    accent2: '#FF2E93',
+    topoStroke: 'rgba(217, 249, 157, 0.16)',
+    inkBack: '#09090B',
+    backBg: '#F6F7F2',
+  },
   {
     id: 'obsidian-gold',
     label: 'Obsidian Gold',
@@ -52,26 +75,6 @@ export const CARD_THEMES: CardTheme[] = [
     topoStroke: 'rgba(96, 165, 250, 0.16)',
     inkBack: '#0F2242',
     backBg: '#F3F6FA',
-  },
-  {
-    id: 'terracotta-black',
-    label: 'Swiss Signal',
-    bgTop: '#161211',
-    bgBottom: '#090808',
-    accent: '#FF4D00',
-    topoStroke: 'rgba(255, 77, 0, 0.14)',
-    inkBack: '#1C1917',
-    backBg: '#F7F5F2',
-  },
-  {
-    id: 'slate-sand',
-    label: 'Warm Sand',
-    bgTop: '#1B1917',
-    bgBottom: '#0E0D0C',
-    accent: '#E7C9A9',
-    topoStroke: 'rgba(231, 201, 169, 0.14)',
-    inkBack: '#292524',
-    backBg: '#F5F2EB',
   },
 ];
 
@@ -198,22 +201,47 @@ async function drawFrontTexture(
   ctx.lineWidth = 3;
   ctx.stroke();
 
+  // Top chromatic accent ribbon (Instagram / Neo-Brutalist foil strip)
+  const ribbonGrad = ctx.createLinearGradient(0, 0, W, 0);
+  ribbonGrad.addColorStop(0, theme.accent);
+  ribbonGrad.addColorStop(1, theme.accent2 || theme.accent);
+  ctx.fillStyle = ribbonGrad;
+  ctx.fillRect(0, 0, W, 16);
+
+  // Neo-Brutalist tilted stamp badge at top right
+  ctx.save();
+  ctx.translate(W - 180, 155);
+  ctx.rotate(0.08);
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(-92, -26, 196, 62);
+  ctx.fillStyle = theme.accent2 || theme.accent;
+  ctx.fillRect(-100, -34, 196, 62);
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(-100, -34, 196, 62);
+  ctx.fillStyle = '#050507';
+  ctx.font = '800 30px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText("IITB '26", -2, -2);
+  ctx.restore();
+
   // "Hello I'm" editorial kicker
   ctx.fillStyle = 'rgba(244,245,246,0.72)';
   ctx.font = '600 40px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText("Hello I'm", 78, 185);
 
-  // HUGE bold Name (scales down slightly if long)
+  // HUGE expressive Name (Bricolage Grotesque)
   const nameText = profile.name || 'Techfest Builder';
-  let nameSize = 114;
-  ctx.font = `700 ${nameSize}px "Instrument Sans", sans-serif`;
+  let nameSize = 118;
+  ctx.font = `800 ${nameSize}px "Bricolage Grotesque", "Instrument Sans", sans-serif`;
   while (ctx.measureText(nameText).width > W - 156 && nameSize > 62) {
     nameSize -= 6;
-    ctx.font = `700 ${nameSize}px "Instrument Sans", sans-serif`;
+    ctx.font = `800 ${nameSize}px "Bricolage Grotesque", "Instrument Sans", sans-serif`;
   }
-  ctx.fillStyle = '#F8FAFC';
-  ctx.fillText(nameText, 76, 295);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(nameText, 76, 300);
 
   // Designation in chosen Accent color (Gold / Emerald / Electric / Signal / Crimson)
   ctx.fillStyle = theme.accent;
@@ -499,7 +527,7 @@ export function LanyardCard3D({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [themeId, setThemeId] = useState<string>(
-    () => localStorage.getItem('tf_card_theme') || 'obsidian-gold'
+    () => localStorage.getItem('tf_card_theme') || 'insta-chroma'
   );
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [isBack, setIsBack] = useState(false);

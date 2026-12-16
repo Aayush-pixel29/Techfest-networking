@@ -1,0 +1,18 @@
+{
+  "name": "Techfest Card · IIT Bombay",
+  "short_name": "Techfest Card",
+  "description": "3D QR Identity Card & Private Networking Layer for IIT Bombay Techfest",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
